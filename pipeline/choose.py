@@ -43,7 +43,7 @@ META = {  # id: (名前, 予想師, ひとこと, 説明, 狙い)
              "100倍超の万車券だけを狙う。1点ずつはほとんど当たらないので、点数を多くして網を広げる"),
 }
 TYPES = [
-    ("gensen", 0.04, G(dict(kind="tierce", n=1), pmin=[.08, .1, .12, .15, .2], ev=[.8, .9, 1.0, 1.1]), "roi"),
+    ("gensen", 0.03, G(dict(kind="tierce", n=1), pmin=[.04, .05, .06, .08, .1, .12], ev=[.5, .6, .7, .8, .9, 1.0]), "roi"),
     ("kaishu", 0.05, G(dict(kind="tierce", min_pts=2, by="ev"), n=[2, 3], pmin=[.02, .03, .05], ev=[.9, 1.0, 1.1, 1.2]), "roi"),
     ("tekichu", 0.12, [dict(kind="tierce", n=n, ev=e, min_pts=4, pmax=(lo, 1.01)) for n in (6, 8, 10) for e in (.5, .6, .7) for lo in (.4, .5, .6)], "hit"),
     ("nisha", 0.15, G(dict(kind="umatan"), n=[1, 2], pmin=[.1, .15, .2, .25], ev=[.7, .8, .9, 1.0], fill=[2, 3], fev=[.6, .7], fpmin=[.05, .1]), "roi"),
