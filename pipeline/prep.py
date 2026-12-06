@@ -16,8 +16,11 @@ def race_info(T, mask):
 
 def main():
     W = pickle.load(open(os.path.join(SCRATCH, "kwf.pkl"), "rb"))
+    D, _ = pickle.load(open(os.path.join(SCRATCH, "kD.pkl"), "rb"))
     T, mask = W["T"], W["mask"]
     use = W["valid"] & ~np.isnan(W["scores"]).all(1)
+    rid = S.rider_arrays(D)[use]
+    del D
     T = T[use].reset_index(drop=True)
     sc, mask, num = np.nan_to_num(W["scores"][use]), mask[use], W["num"][use]
     cand, win, top3p = S.candidates(sc, mask, W["temps"], KINDS)
@@ -30,7 +33,7 @@ def main():
     for k in KINDS:
         idx, P = cand[k]
         K = idx.shape[1]
-        X = S.payout_features(k, idx, P, win, race)
+        X = S.payout_features(k, idx, P, win, race, rid=rid)
         hr, hp, hy = hits[k]
         est = np.zeros(idx.shape, dtype=np.float32)
         for b in range(2, blocks.max() + 1):
@@ -53,7 +56,7 @@ def main():
     for k in KINDS:
         ok &= (odds[k] > 0).any(1)
     pickle.dump(dict(T=T, cand=cand, odds=odds, hits=hits, win=win, top3=top3p, mask=mask, num=num, blocks=blocks, edges=edges,
-                     has_odds=ok, TE0=W["TE0"]), open(os.path.join(SCRATCH, "kprep.pkl"), "wb"), protocol=4)
+                     has_odds=ok, TE0=W["TE0"], rid=rid), open(os.path.join(SCRATCH, "kprep.pkl"), "wb"), protocol=4)
 
 
 if __name__ == "__main__":

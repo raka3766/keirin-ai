@@ -80,13 +80,13 @@ vr = RT["T"].valid.values
 rows_ = vr[RT["ridx"]]
 new = np.cumsum(vr) - 1
 M.train(D[feats].values.astype(np.float32)[rows_], RT["top3"][vr], RT["mask"][vr], new[RT["ridx"][rows_]], RT["slot"][rows_],
-        feats=feats, rounds=W["rounds"], params=dict(learning_rate=0.05, min_data_in_leaf=50)).save_model(os.path.join(PB.MODELS, "model.txt"))
+        feats=feats, rounds=W["rounds"], params=W.get("params", dict(learning_rate=0.05, min_data_in_leaf=50))).save_model(os.path.join(PB.MODELS, "model.txt"))
 race = dict(n=Z["mask"].sum(1).astype(np.float32), cls=T["cls"].values.astype(np.float32), surf=T["stage"].values.astype(np.float32),
             dist=T["jcd"].values.astype(np.float32))
 for k in S.KS:
     idx, P = Z["cand"][k]
     hr, hp, hy = Z["hits"][k]
-    X = S.payout_features(k, idx, P, Z["win"], race)
+    X = S.payout_features(k, idx, P, Z["win"], race, rid=Z["rid"])
     S.train_payout(k, X[hr * idx.shape[1] + hp], hy).save_model(os.path.join(PB.MODELS, f"payout_{k}.txt"))
 cfg = dict(feats=feats, temps=W["temps"], strategies=strategies, rounds=int(W["rounds"]), launch_date=launch,
            model_tag="v" + str(d_all[v].max()).replace("-", ""), train_races=int(v.sum()), pv=int(old_cfg.get("pv", 0)) + 1)
