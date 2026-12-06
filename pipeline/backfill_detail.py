@@ -1,5 +1,5 @@
 """取得済みの開催日（data/raw/day）に、あとから詳しい出走表（PJ0315）を追加する。
-  usage: python backfill_detail.py 2026-08 2026-07
+  usage: python backfill_detail.py 2026-08 2026-07 [--reverse]
 """
 import sys, datetime as dt
 import kj
@@ -32,10 +32,12 @@ def fill_meet(c, encp):
     return got
 
 
-def main(a, b):
+def main(a, b, reverse=False):
     c = kj.Client()
     for y, m in months(a, b):
         links = kj.meet_links(c.calendar(y, m))
+        if reverse:
+            links = links[::-1]      # 別プロセスと反対側から進める
         n = 0
         for encp, _ in links:
             try:
@@ -46,4 +48,4 @@ def main(a, b):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], "--reverse" in sys.argv)
