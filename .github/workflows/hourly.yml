@@ -1,9 +1,11 @@
 name: hourly-update
 on:
-  # 本番モデルを入れたら有効にする（予備: 毎時23分。通常は下の chain が次回を起動する）
-  # schedule:
-  #   - cron: "23 * * * *"
+  schedule:
+    - cron: "23 * * * *"   # 予備: 毎時23分（通常は下の chain が次回を起動する）
   workflow_dispatch:
+  push:                    # モデルや処理を更新したときはすぐ1回動かす（ボットのデータ更新では起動しない）
+    branches: [main]
+    paths: ["models/**", "pipeline/**", ".github/workflows/**"]
 permissions:
   contents: write
   actions: write
