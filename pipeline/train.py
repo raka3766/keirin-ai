@@ -7,6 +7,7 @@ import numpy as np
 import features, dataset, model as M
 
 SCRATCH = os.environ.get("KEIRIN_SCRATCH", "/tmp")
+PARAMS = dict(learning_rate=0.05, num_leaves=63, min_data_in_leaf=100)     # 本番モデル（finalize.py）も同じ設定
 EDGES = ["2025-04-01", "2025-07-01", "2025-10-01", "2026-01-01", "2026-04-01", "2026-07-01"]
 
 
@@ -18,7 +19,7 @@ def main(TE0):
     X = D[feats].values.astype(np.float32)
     d, v = T.date.values, T.valid.values
     edges = [e for e in EDGES if d.min() < e < TE0] + [TE0, "9999"]
-    par = dict(num_threads=int(os.environ.get("KEIRIN_THREADS", 3)), learning_rate=0.05, min_data_in_leaf=50)
+    par = dict(PARAMS, num_threads=int(os.environ.get("KEIRIN_THREADS", 3)))
     print("races", v.sum(), d.min(), d.max(), "feats", len(feats), "edges", edges, flush=True)
 
     def sub(rm):
@@ -46,7 +47,7 @@ def main(TE0):
     temps = M.fit_temps(s0[oof], top3[oof], mask[oof])
     print("temps", [round(x, 3) for x in temps], flush=True)
     pickle.dump(dict(scores=scores, T=T, mask=mask, top3=top3, num=RT["num"], temps=temps, feats=feats, rounds=rounds, edges=edges, TE0=TE0,
-                     valid=v), open(os.path.join(SCRATCH, "kwf.pkl"), "wb"), protocol=4)
+                     valid=v, params=PARAMS), open(os.path.join(SCRATCH, "kwf.pkl"), "wb"), protocol=4)
     for nm, msk in (("oof", oof), ("test", v & (d >= TE0))):
         s, t3, mk_ = s0[msk], top3[msk], mask[msk]
         p1 = M._stage_probs(s * temps[0], mk_)

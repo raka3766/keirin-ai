@@ -45,7 +45,7 @@ META = {  # id: (名前, 予想師, ひとこと, 説明, 狙い)
 TYPES = [
     ("gensen", 0.03, G(dict(kind="tierce", n=1), pmin=[.04, .05, .06, .08, .1, .12], ev=[.5, .6, .7, .8, .9, 1.0]), "roi"),
     ("kaishu", 0.05, G(dict(kind="tierce", min_pts=2, by="ev"), n=[2, 3], pmin=[.02, .03, .05], ev=[.9, 1.0, 1.1, 1.2]), "roi"),
-    ("tekichu", 0.12, [dict(kind="tierce", n=n, ev=e, min_pts=4, pmax=(lo, 1.01)) for n in (6, 8, 10) for e in (.5, .6, .7) for lo in (.4, .5, .6)], "hit"),
+    ("tekichu", 0.12, [dict(kind="tierce", n=n, ev=e, min_pts=4, pmax=(lo, 1.01)) for n in (6, 8, 10, 12) for e in (.3, .4, .5, .6, .7) for lo in (.4, .5, .6)], "hit"),
     ("nisha", 0.15, G(dict(kind="umatan"), n=[1, 2], pmin=[.1, .15, .2, .25], ev=[.7, .8, .9, 1.0], fill=[2, 3], fev=[.6, .7], fpmin=[.05, .1]), "roi"),
     ("balance", 0.15, G(dict(kind="tierce", n=3), pmin=[.03, .05, .08], ev=[.8, .9, 1.0], fill=[3, 4], fev=[.7, .8], fpmin=[.02, .03]), "roi"),
     ("chuana", 0.08, G(dict(kind="tierce", by="ev", omin=10, omax=50), n=[2, 3], ev=[.9, 1.0, 1.1, 1.2], pmin=[0, .01, .02], fill=[5], fev=[.8, .9]), "roi"),

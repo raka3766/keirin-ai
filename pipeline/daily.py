@@ -78,7 +78,8 @@ def predict_day(Dd, feats, booster, pay, cfg, date):
     T = RT["T"]
     race = dict(n=mask.sum(1).astype(np.float32), cls=T["cls"].values.astype(np.float32), surf=T["stage"].values.astype(np.float32),
                 dist=T["jcd"].values.astype(np.float32))
-    odds = {k: pay[k].predict(S.payout_features(k, cand[k][0], cand[k][1], win, race)).reshape(cand[k][0].shape) for k in pay}
+    rid = S.rider_arrays(Dd)
+    odds = {k: pay[k].predict(S.payout_features(k, cand[k][0], cand[k][1], win, race, rid=rid)).reshape(cand[k][0].shape) for k in pay}
     info = Dd.groupby("race_id", sort=False).first()
     out = {}
     for i, (rid, Dr) in enumerate(Dd.groupby("race_id", sort=False)):

@@ -131,7 +131,17 @@ def line_features(D):
     D["n_lead_race"] = r["is_lead_style"].transform("sum")
     D["ln_strength_rk"] = D.groupby("race_id", sort=False)["ln_strength"].rank(ascending=False, method="dense")
     D["ln_has_lead"] = (D["ln_leads"] > 0).astype(float)
-    return ["ln_size", "is_lead_style", "ln_leads", "ln_strength", "ln_rank", "ln_pos", "n_groups", "n_lead_race", "ln_strength_rk", "ln_has_lead"]
+    # ラインの競走得点（合計・最大）と、レース内での順位。自分がラインの一番手か。レースの最上位との差
+    D["ln_score"] = g["score"].transform("sum")
+    D["ln_score_max"] = g["score"].transform("max")
+    D["ln_rate_max"] = g["h_rate"].transform("max")
+    r = D.groupby("race_id", sort=False)
+    D["ln_score_rk"] = r["ln_score"].rank(ascending=False, method="dense")
+    D["is_ln_top"] = (D["h_rate"] >= D["ln_rate_max"] - 1e-9).astype(float)
+    D["score_gap"] = D["score"] - r["score"].transform("max")
+    D["rate_gap"] = D["h_rate"] - r["h_rate"].transform("max")
+    return ["ln_size", "is_lead_style", "ln_leads", "ln_strength", "ln_rank", "ln_pos", "n_groups", "n_lead_race", "ln_strength_rk", "ln_has_lead",
+            "ln_score", "ln_score_max", "ln_rate_max", "ln_score_rk", "is_ln_top", "score_gap", "rate_gap"]
 
 
 def build(extra=None):

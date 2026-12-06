@@ -6,6 +6,7 @@
 import numpy as np
 import lightgbm as lgb
 import model as M
+import features
 
 KS = dict(umatan=40, tierce=120)
 LABEL = dict(umatan="2車単", tierce="3連単")
@@ -37,8 +38,19 @@ def combo_horses(kind, idx):
 
 
 # ---------------- 配当推定 ----------------
-def payout_features(kind, idx, P, win, race, mkt=None, place_odds=None):
-    """(R,K) の候補 → (R*K, F)。race: dict(n, cls, surf, dist)。mkt: (R,18) 市場の単勝確率（直前モデルのみ）"""
+# 配当推定に使う「買う人が見る情報」（競走得点の順位、車番、同じライン など）
+RID_COLS = ["score_z", "score_rk", "h_rate_z", "car", "kyu_n", "style_n", "ln_pos", "h_t3f", "reg_id"]
+REG_ID = {r: i for i, r in enumerate(["北日本", "関東", "南関東", "中部", "近畿", "中国", "四国", "九州"])}
+
+
+def rider_arrays(D):
+    """D（1行=1選手、race_table と同じ並び）→ (R, MAXN, len(RID_COLS))"""
+    D = D.assign(reg_id=D["region"].map(REG_ID).fillna(-1).astype(float))
+    return features.to_padded(D, RID_COLS)[0]
+
+
+def payout_features(kind, idx, P, win, race, mkt=None, place_odds=None, rid=None):
+    """(R,K) の候補 → (R*K, F)。race: dict(n, cls, surf, dist)。mkt: (R,MAXN) 市場の確率。rid: rider_arrays の出力"""
     R, K = idx.shape
     h = combo_horses(kind, idx)                                   # (R,K,a)
     rows = np.arange(R)[:, None, None]
@@ -57,6 +69,18 @@ def payout_features(kind, idx, P, win, race, mkt=None, place_odds=None):
         pm_s = -np.sort(-pm, axis=2) if kind not in ORDERED else pm
         f += [pm_s[:, :, j] for j in range(h.shape[2])]
         f.append(np.log(np.maximum(pm, 1e-6)).sum(2))
+    if rid is not None:
+        a = h.shape[2]
+        g = lambda c: rid[rows, h, RID_COLS.index(c)]
+        for c in RID_COLS[:-1]:
+            v = g(c)
+            f += [v[:, :, j] for j in range(a)]
+        reg = g("reg_id")
+        same = lambda i, j: ((reg[:, :, i] == reg[:, :, j]) & (reg[:, :, i] >= 0)).astype(np.float32)
+        f.append(same(0, 1))
+        if a == 3:
+            f += [same(1, 2), same(0, 2)]
+        f.append(np.nan_to_num(g("score_rk"), nan=5).sum(2))
     if place_odds is not None and kind == "place":
         f += [place_odds[0][rows[:, :, 0], h[:, :, 0]], place_odds[1][rows[:, :, 0], h[:, :, 0]]]
     return np.stack(f, axis=2).reshape(R * K, -1).astype(np.float32)
