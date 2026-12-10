@@ -26,6 +26,12 @@ jobs:
           path: data/raw/today
           key: today-${{ github.run_id }}
           restore-keys: today-
+      # 週1回（月曜3時台の実行）だけ、最新の結果まで含めて着順モデルを学習し直す
+      - name: weekly retrain
+        run: |
+          if [ "$(TZ=Asia/Tokyo date +%u)" = "1" ] && [ "$(TZ=Asia/Tokyo date +%H)" = "03" ]; then
+            KEIRIN_THREADS=2 python pipeline/retrain.py || echo "::warning::再学習に失敗しました（前のモデルのまま続けます）"
+          fi
       - run: python pipeline/daily.py
       - uses: actions/cache/save@v4
         if: always()
@@ -36,7 +42,7 @@ jobs:
         run: |
           git config user.name "keirin-ai-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/parsed docs/data
+          git add data/parsed docs/data models
           git diff --cached --quiet || git commit -m "data: $(TZ=Asia/Tokyo date '+%F %H:%M') 更新"
           if ! git pull --rebase -q origin main; then
             # 同時に別の更新が入って競合した場合は、今回の分を捨てて次回に任せる（次の実行で同じ内容が作り直される）
