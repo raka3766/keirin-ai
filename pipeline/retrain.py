@@ -21,4 +21,11 @@ m.save_model(os.path.join(PB.MODELS, "model.txt"))
 d = RT["T"].date.values[vr]
 cfg.update(params=params, model_tag="v" + str(d.max()).replace("-", ""), train_races=int(vr.sum()))
 json.dump(cfg, open(os.path.join(PB.MODELS, "config.json"), "w"), ensure_ascii=False)
+# 画面の「モデル更新日」も合わせる
+sp = os.path.join(PB.OUT, "stats.json")
+if os.path.exists(sp):
+    stats = json.load(open(sp))
+    stats["updated"] = str(d.max())
+    stats["model"].update(train_to=str(d.max()), train_races=int(vr.sum()))
+    PB.dump(stats, sp)
 print("retrained", cfg["model_tag"], int(vr.sum()))

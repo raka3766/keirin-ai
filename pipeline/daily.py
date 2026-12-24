@@ -80,6 +80,12 @@ def predict_day(Dd, feats, booster, pay, cfg, date):
                 dist=T["jcd"].values.astype(np.float32))
     rid = S.rider_arrays(Dd)
     odds = {k: pay[k].predict(S.payout_features(k, cand[k][0], cand[k][1], win, race, rid=rid)).reshape(cand[k][0].shape) for k in pay}
+    for k, ab in (cfg.get("blend") or {}).items():          # 着順モデルの確率を推定オッズと合わせて補正し、確率の高い順に並べ直す
+        idx, P = cand[k]
+        q = S.blend(P, odds[k], ab)
+        o = np.argsort(-q, axis=1, kind="stable")
+        cand[k] = (np.take_along_axis(idx, o, 1), np.take_along_axis(q, o, 1))
+        odds[k] = np.take_along_axis(odds[k], o, 1)
     info = Dd.groupby("race_id", sort=False).first()
     out = {}
     for i, (rid, Dr) in enumerate(Dd.groupby("race_id", sort=False)):

@@ -1,6 +1,6 @@
 """検証結果を stats.json に書き出し、本番モデル一式を models/ に保存し、直近の開催日の予想JSON（結果つき）を作る。
   前提: train.py → prep.py → choose.py
-  usage: KEIRIN_SCRATCH=... python finalize.py
+  usage: KEIRIN_SCRATCH=... python finalize.py [--no-train]   （--no-train: 着順モデルは今の models/model.txt のまま）
 """
 import os, sys, json, pickle, glob, gzip
 import numpy as np
@@ -10,6 +10,7 @@ from daily import predict_day, results_from
 
 SCRATCH = os.environ.get("KEIRIN_SCRATCH", "/tmp")
 BACKFILL_DAYS = 10
+NO_TRAIN = "--no-train" in sys.argv
 
 W = pickle.load(open(os.path.join(SCRATCH, "kwf.pkl"), "rb"))
 Z = pickle.load(open(os.path.join(SCRATCH, "kprep.pkl"), "rb"))
@@ -27,7 +28,7 @@ def evaluate_set(m):
     out = {}
     new = np.cumsum(m) - 1
     for st in strategies:
-        idx, P = Z["cand"][st["kind"]]
+        P = Z["q"][st["kind"]]
         hr, hp, hy = Z["hits"][st["kind"]]
         w = m[hr]
         out[st["id"]] = S.evaluate(P[m], Z["odds"][st["kind"]][m], st, pmax[m], nrun[m], (new[hr[w]], hp[w], hy[w]))
@@ -55,7 +56,7 @@ pm = win.max(1)
 for (rank, lo), hi in zip(PB.CONF, [1.01] + [th for _, th in PB.CONF]):
     m = (pm >= lo) & (pm < hi)
     conf.append(dict(rank=rank, share=float(m.mean()), pred=float(pm[m].mean()) if m.any() else 0, actual=float((fav[m] == t3[m, 0]).mean()) if m.any() else 0))
-tri = np.argsort(-Z["cand"]["tierce"][1][te], 1)
+tri = np.argsort(-Z["q"]["tierce"][te], 1)
 hit10 = np.mean([any(tuple(M.COMBOS["tierce"][Z["cand"]["tierce"][0][te][i, j]]) == tuple(t3[i]) for j in tri[i, :10]) for i in range(len(t3))])
 v = W["valid"]
 d_all = W["T"].date.values
@@ -79,8 +80,9 @@ RT = dataset.race_table(D)
 vr = RT["T"].valid.values
 rows_ = vr[RT["ridx"]]
 new = np.cumsum(vr) - 1
-M.train(D[feats].values.astype(np.float32)[rows_], RT["top3"][vr], RT["mask"][vr], new[RT["ridx"][rows_]], RT["slot"][rows_],
-        feats=feats, rounds=W["rounds"], params=W.get("params", dict(learning_rate=0.05, min_data_in_leaf=50))).save_model(os.path.join(PB.MODELS, "model.txt"))
+if not NO_TRAIN:
+    M.train(D[feats].values.astype(np.float32)[rows_], RT["top3"][vr], RT["mask"][vr], new[RT["ridx"][rows_]], RT["slot"][rows_],
+            feats=feats, rounds=W["rounds"], params=W.get("params", dict(learning_rate=0.05, min_data_in_leaf=50))).save_model(os.path.join(PB.MODELS, "model.txt"))
 race = dict(n=Z["mask"].sum(1).astype(np.float32), cls=T["cls"].values.astype(np.float32), surf=T["stage"].values.astype(np.float32),
             dist=T["jcd"].values.astype(np.float32))
 for k in S.KS:
@@ -89,7 +91,12 @@ for k in S.KS:
     X = S.payout_features(k, idx, P, Z["win"], race, rid=Z["rid"])
     S.train_payout(k, X[hr * idx.shape[1] + hp], hy).save_model(os.path.join(PB.MODELS, f"payout_{k}.txt"))
 cfg = dict(feats=feats, temps=W["temps"], strategies=strategies, rounds=int(W["rounds"]), launch_date=launch,
-           model_tag="v" + str(d_all[v].max()).replace("-", ""), train_races=int(v.sum()), pv=int(old_cfg.get("pv", 0)) + 1)
+           model_tag="v" + str(d_all[v].max()).replace("-", ""), train_races=int(v.sum()), pv=int(old_cfg.get("pv", 0)) + 1, blend=Z["blend"])
+if NO_TRAIN:
+    cfg.update({k: old_cfg[k] for k in ("model_tag", "train_races", "params") if k in old_cfg})
+    t = cfg["model_tag"][1:]
+    stats["updated"] = f"{t[:4]}-{t[4:6]}-{t[6:]}"
+    stats["model"].update(train_to=stats["updated"], train_races=cfg["train_races"])
 json.dump(cfg, open(os.path.join(PB.MODELS, "config.json"), "w"), ensure_ascii=False)
 
 # ---- 直近の開催日: ブラインドモデルで予想を再現し、結果で採点 ----
@@ -118,6 +125,14 @@ for date in [x for x in dates if x < launch][-BACKFILL_DAYS:]:
         venues.setdefault(code, dict(code=code, name=vname.get(code, code), races=[]))["races"].append(races[rid])
     PB.dump(dict(date=date, venues=[venues[k] for k in sorted(venues, key=lambda k: min(r["start"] for r in venues[k]["races"]))],
                  generated_at=PB.now_jst().strftime("%Y-%m-%d %H:%M"), pv=cfg["pv"]), os.path.join(PB.OUT, "pred", f"{date}.json"))
+# 公開後の日の成績は、実際に公開した買い目の結果だけを使う（検証の再計算で書き換えない）
+keep = [i for i, x in enumerate(stats["daily"]["dates"]) if x < launch]
+stats["daily"] = dict(dates=[dates[i] for i in keep], rows={sid: {k: [a[i] for i in keep] for k, a in r.items()} for sid, r in daily.items()})
+for f in sorted(glob.glob(os.path.join(PB.OUT, "pred", "*.json"))):
+    if os.path.basename(f)[:10] >= launch:
+        row = PB.day_row(json.load(open(f)), list(kinds))
+        if row:
+            PB.upsert_daily(stats, os.path.basename(f)[:10], row)
 PB.dump(stats, os.path.join(PB.OUT, "stats.json"))
 PB.write_index()
 print("done", launch)

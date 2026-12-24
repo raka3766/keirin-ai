@@ -52,10 +52,29 @@ def main():
         pred = est[hr[te], hp[te]] * 100
         print(k, "hits in candidates (test) %d / %d" % (te.sum(), int((blocks == blocks.max()).sum())),
               "mean pay %.0f est %.0f corr(log) %.3f" % (hy[te].mean(), pred.mean(), np.corrcoef(np.log(hy[te]), np.log(np.maximum(pred, 1)))[0, 1]), flush=True)
+    # 確率の補正（着順モデル＋推定オッズ）。これもブロックごとに、それより前のブロックだけで重みを決める
+    q, ab = {}, {}
     ok = np.ones(len(T), dtype=bool)
     for k in KINDS:
-        ok &= (odds[k] > 0).any(1)
-    pickle.dump(dict(T=T, cand=cand, odds=odds, hits=hits, win=win, top3=top3p, mask=mask, num=num, blocks=blocks, edges=edges,
+        P, O = cand[k][1], odds[k]
+        hr, hp, _ = hits[k]
+        has = (O > 0).any(1)
+        q[k] = np.zeros_like(P)
+        for b in range(blocks.max() + 2):
+            tr = has[hr] & (blocks[hr] < b)
+            if tr.sum() < 3000:
+                continue
+            w = S.fit_blend(P, O, hr[tr], hp[tr])
+            if b > blocks.max():
+                ab[k] = w                                  # 本番用: 全ブロックで決めた重み
+                break
+            blk = blocks == b
+            q[k][blk] = S.blend(P[blk], O[blk], w)
+            h = blk[hr]
+            nl = lambda X: -np.log(np.maximum(X[hr[h], hp[h]] / P[hr[h]].sum(1), 1e-12)).mean()
+            print(k, "block", b, "a,b = %.3f %.3f" % tuple(w), "nll %.4f -> %.4f" % (nl(P), nl(q[k])), flush=True)
+        ok &= q[k].any(1)
+    pickle.dump(dict(T=T, cand=cand, odds=odds, hits=hits, q=q, blend=ab, win=win, top3=top3p, mask=mask, num=num, blocks=blocks, edges=edges,
                      has_odds=ok, TE0=W["TE0"], rid=rid), open(os.path.join(SCRATCH, "kprep.pkl"), "wb"), protocol=4)
 
 

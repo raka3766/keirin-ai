@@ -105,6 +105,26 @@ def train_payout(kind, X_hit, yen, rounds=300):
     return lgb.train(PAY_PARAMS, lgb.Dataset(X_hit, yen / 100.0), num_boost_round=rounds)
 
 
+# ---------------- 確率の補正 ----------------
+# 着順モデルの確率だけで期待値を計算すると、推定オッズと食い違う組（＝AIが過大評価した組）ばかり選んでしまう。
+# 推定オッズは「過去にいくらで的中したか」から来る別の見立てなので、両方を合わせて確率を出し直す。
+def blend(P, O, ab):
+    """候補 (R,K) の確率 P と推定オッズ O → 補正後の確率。log Q = a·log P − b·log O（候補内の合計は P と同じ）"""
+    a, b = ab
+    x = np.where(P > 0, a * np.log(np.maximum(P, 1e-9)) - b * np.log(np.maximum(O, 1.0)), -np.inf)
+    e = np.exp(x - x.max(1, keepdims=True))
+    return (e / e.sum(1, keepdims=True) * P.sum(1, keepdims=True)).astype(np.float32)
+
+
+def fit_blend(P, O, rows, pos, start=(0.1, 1.05)):
+    """的中した組の対数尤度が最大になる (a, b)。rows/pos は hit_positions の出力"""
+    from scipy.optimize import minimize
+    P, O = P[rows], O[rows]
+    r, tot = np.arange(len(rows)), P.sum(1)
+    f = lambda t: -np.log(np.maximum(blend(P, O, t)[r, pos] / tot, 1e-12)).mean()
+    return [float(x) for x in minimize(f, start, method="Nelder-Mead", options=dict(xatol=2e-3, fatol=1e-6)).x]
+
+
 # ---------------- 買い目の選択 ----------------
 def tickets(P, O, st, pmax, n_run):
     """候補 (R,K) から戦略 st の買い目マスクを返す。P: 確率, O: オッズ（実 or 推定）"""

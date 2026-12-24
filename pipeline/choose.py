@@ -18,7 +18,7 @@ def G(base, **grid):
 
 
 def ev(m, st):
-    idx, P = Z["cand"][st["kind"]]
+    P = Z["q"][st["kind"]]
     O = Z["odds"][st["kind"]]
     hr, hp, hy = Z["hits"][st["kind"]]
     w = m[hr]
@@ -42,14 +42,16 @@ META = {  # id: (名前, 予想師, ひとこと, 説明, 狙い)
     "oana": ("大穴", "万車券ドリーマー", "めったに当たらないので点数を多く。当たれば万車券", "推定100倍超の万車券を、多めの点数で狙う",
              "100倍超の万車券だけを狙う。1点ずつはほとんど当たらないので、点数を多くして網を広げる"),
 }
+# (id, 購入率の下限と上限, 設定の候補, ねらい)。ねらいが数値のときは「回収率がその値以上」の中で的中率を最大にする。
+# 期待値は補正後の確率（S.blend）で計算する。控除率25%なので平均は0.75前後、1.0を超える買い目はほとんどない。
 TYPES = [
-    ("gensen", 0.03, G(dict(kind="tierce", n=1, fill=4), pmin=[.06, .08, .1, .12], ev=[.6, .8, 1.0], fev=[.4, .6, .8], fpmin=[.02, .03, .05]), "roi"),
-    ("kaishu", 0.05, G(dict(kind="tierce", by="ev", n=2, fill=5), pmin=[.02, .03], ev=[.9, 1.0, 1.2], fev=[.7, .8, .9, 1.0], fpmin=[.01, .02]), "roi"),
-    ("tekichu", 0.12, [dict(kind="tierce", n=15, ev=e, min_pts=15, pmax=(lo, 1.01)) for e in (.3, .4, .5) for lo in (.4, .5, .6)], "hit"),
-    ("nisha", 0.15, G(dict(kind="umatan", n=1, fill=5), pmin=[.1, .15], ev=[.6, .7, .8], fev=[.4, .5, .6], fpmin=[.03, .05, .1]), "hit78"),
-    ("balance", 0.15, G(dict(kind="tierce", n=3, fill=6), pmin=[.03, .05], ev=[.8, .9], fev=[.6, .7, .8], fpmin=[.01, .02, .03]), "roi"),
-    ("chuana", 0.08, G(dict(kind="tierce", by="ev", omin=10, omax=50, n=2, fill=8), ev=[.9, 1.0, 1.2], pmin=[0, .01], fev=[.7, .8, .9]), "roi"),
-    ("oana", 0.05, G(dict(kind="tierce", by="ev", omin=100, n=3), ev=[1.0, 1.2, 1.5], pmin=[.002, .004, .006], fill=[8], fev=[.8, 1.0], fpmin=[.002]), "roi"),
+    ("gensen", (.03, .12), G(dict(kind="tierce", n=1, fill=4), pmin=[.08, .1, .12, .15], ev=[.7, .75, .8, .85], fev=[.5, .6, .7], fpmin=[.02, .03]), "roi"),
+    ("kaishu", (.05, .2), G(dict(kind="tierce", by="ev", n=2, fill=5), pmin=[.01, .02, .03], ev=[.8, .85, .9], fev=[.7, .75, .8, .85], fpmin=[.005, .01, .02]), "roi"),
+    ("tekichu", (.12, .5), [dict(kind="tierce", n=15, ev=e, min_pts=15, pmax=(lo, 1.01)) for e in (.3, .45, .5, .55) for lo in (.4, .45, .5, .55, .6)], .74),
+    ("nisha", (.15, .5), G(dict(kind="umatan", n=1, fill=5), pmin=[.15, .2, .25], ev=[.6, .7, .75, .8], fev=[.4, .5, .6, .65], fpmin=[.03, .05]), .76),
+    ("balance", (.15, .4), G(dict(kind="tierce", n=3, fill=6), pmin=[.02, .03, .05], ev=[.7, .75, .8], fev=[.6, .65, .7, .75], fpmin=[.01, .02]), "roi"),
+    ("chuana", (.08, .25), G(dict(kind="tierce", by="ev", omin=10, omax=50, n=2, fill=8), ev=[.8, .85, .9], pmin=[0, .01], fev=[.65, .7, .75, .8]), "roi"),
+    ("oana", (.05, .2), G(dict(kind="tierce", by="ev", omin=100, n=3, fill=8), ev=[.65, .7, .75, .8], pmin=[.002, .004], fev=[.55, .6, .65, .7], fpmin=[.001, .002]), "roi"),
 ]
 out = []
 for sid, share, cands, goal in TYPES:
@@ -59,11 +61,11 @@ for sid, share, cands, goal in TYPES:
         r, cost, ret = ev(sel, c)
         if widest is None or r["races"] > widest[1]["races"]:
             widest = (c, r)
-        if r["races"] / max(sel.sum(), 1) < share:
+        if not share[0] <= r["races"] / max(sel.sum(), 1) <= share[1]:
             continue
         yr = [ret[ysel == y].sum() / max(cost[ysel == y].sum(), 1) for y in sorted(set(ysel))]
-        if goal in ("hit", "hit78"):
-            if r["roi"] < (0.78 if goal == "hit78" else 0.75):     # 回収率の下限を守る中で的中率を最大に
+        if goal != "roi":
+            if r["roi"] < goal:                                    # 回収率の下限を守る中で的中率を最大に
                 continue
             r["score"] = r["hit_rate"]
         else:
